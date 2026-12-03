@@ -2,7 +2,6 @@ import { defineConfig, envField, passthroughImageService } from "astro/config";
 import { unified } from "@astrojs/markdown-remark";
 import mdx from "@astrojs/mdx";
 import icon from "astro-icon";
-import umami from "@yeskunall/astro-umami";
 
 import node from "@astrojs/node";
 import { defaultHandlers } from "mdast-util-to-hast";
@@ -43,11 +42,6 @@ export default defineConfig({
     },
   },
   integrations: [
-    // Temporarily disabled — Umami analytics (self-hosted at prometheus.ashl.dev)
-    // umami({
-    //   id: "8df88cdb-7a7d-4e87-885c-723d456e4459",
-    //   endpointUrl: "https://prometheus.ashl.dev",
-    // }),
     mdx(),
     icon(),
   ],

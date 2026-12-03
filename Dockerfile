@@ -1,5 +1,11 @@
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS base
+# The 1.4.5 base predates Debian's zlib and zstd security updates.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libzstd1 zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+
 # Stage 1: Build the Astro app with Bun
-FROM oven/bun:1.4.3 AS builder
+FROM base AS builder
 WORKDIR /app
 
 # Copy package files (Bun uses bun.lockb for lock information)
@@ -15,7 +21,7 @@ COPY . .
 RUN bun test tests/spotify.test.js && bun run build
 
 # Stage 2: Run the built server bundle using Bun
-FROM oven/bun:1.4.3 AS runner
+FROM base AS runner
 WORKDIR /app
 
 # The SSR bundle externalizes some deps (e.g. `cookie`). Install the

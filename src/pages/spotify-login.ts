@@ -19,7 +19,9 @@ export async function GET({request}: APIContext) {
         redirect_uri: `${new URL(request.url).origin}/spotify-callback`,
         state: state
       })}`,
-      'Set-Cookie': `spotify_auth_state=${state}; Path=/; Secure; HttpOnly; SameSite=Strict`
+      "Cache-Control": "private, no-store",
+      "Referrer-Policy": "no-referrer",
+      'Set-Cookie': `spotify_auth_state=${state}; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax`
     }
   })
 }

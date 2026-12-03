@@ -12,14 +12,6 @@ export abstract class Api<T, R = T[]> {
 
   public constructor(protected readonly apiCoordinator: ApiCoordinator) {}
 
-  private parseJsonBody(responseBody: string): R {
-    try {
-      return JSON.parse(responseBody) as R;
-    } catch (error) {
-      throw new Error(`Invalid JSON response: ${String(error)}`);
-    }
-  }
-
   public async get(maxItemCount: number = 3): Promise<T[]> {
     try {
       let token: string | null = null;
@@ -37,18 +29,16 @@ export abstract class Api<T, R = T[]> {
         method: this.requestMethod,
       });
 
-      const responseBody = await requestResponse.text();
       if (!requestResponse.ok) {
-        throw new Error(
-          `Request failed with ${requestResponse.status}: ${responseBody.slice(0, 300)}`,
-        );
+        console.warn(`[API:${this.constructor.name}] HTTP ${requestResponse.status}`);
+        return [this.fallbackItem()];
       }
 
-      const responseData = this.parseJsonBody(responseBody);
+      const responseData = await requestResponse.json() as R;
 
       return this.parseResponse(responseData).slice(0, maxItemCount);
-    } catch (error) {
-      console.warn(`[API:${this.constructor.name}] ${String(error)}`);
+    } catch {
+      console.warn(`[API:${this.constructor.name}] Request or response processing failed`);
       return [this.fallbackItem()];
     }
   }

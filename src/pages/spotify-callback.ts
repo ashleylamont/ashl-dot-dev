@@ -1,40 +1,48 @@
-import type {APIContext} from "astro";
-import { SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, SPOTIFY_USER_ID } from "astro:env/server";
-import * as querystring from "node:querystring";
+import type { APIContext } from "astro";
+import { SPOTIFY_USER_ID } from "astro:env/server";
+import { requestSpotifyToken } from "../scripts/apis/spotifyToken.ts";
 
 export const prerender = false;
 
-export async function GET({cookies, request}: APIContext) {
-  const state = cookies.get("spotify_auth_state")?.value;
-  const spotifyState = new URL(request.url).searchParams.get('state')
-
-  if (state !== spotifyState) {
-    console.log("Invalid state", state, spotifyState)
-    return new Response("Invalid state", {status: 400});
-  }
-
-  const code = new URL(request.url).searchParams.get('code');
-  const {access_token, refresh_token} = await fetch("https://accounts.spotify.com/api/token?"+querystring.stringify({
-    code,
-    redirect_uri: `${new URL(request.url).origin}/spotify-callback`,
-    grant_type: "authorization_code"
-  }), {
-    method: "POST",
+function reply(body: string, status: number) {
+  return new Response(body, {
+    status,
     headers: {
-      "Authorization": `Basic ${Buffer.from(`${SPOTIFY_CLIENT_ID}:${SPOTIFY_CLIENT_SECRET}`).toString('base64')}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-      'Accept': 'application/json'
+      "Cache-Control": "private, no-store",
+      "Referrer-Policy": "no-referrer",
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
     },
-  }).then(res=>res.json());
-  const userProfile = await fetch("https://api.spotify.com/v1/me", {
-    headers: {
-      "Authorization": `Bearer ${access_token}`
-    }
-  }).then(res=>res.json());
-  if (userProfile.id !== SPOTIFY_USER_ID) {
-    return new Response("Invalid user. Log in as site owner.", {status: 400});
-  }
-  return new Response(refresh_token, {
-    status: 200,
   });
+}
+
+export async function GET({ cookies, request }: APIContext) {
+  const url = new URL(request.url);
+  const state = cookies.get("spotify_auth_state")?.value;
+  if (!state || state !== url.searchParams.get("state")) {
+    return reply("Invalid state", 400);
+  }
+  cookies.delete("spotify_auth_state", { path: "/" });
+  const code = url.searchParams.get("code");
+  if (!code) return reply("Missing authorization code", 400);
+  if (!SPOTIFY_USER_ID) return reply("Spotify owner is not configured", 503);
+
+  try {
+    const { accessToken, refreshToken } = await requestSpotifyToken(new URLSearchParams({
+      code,
+      redirect_uri: `${url.origin}/spotify-callback`,
+      grant_type: "authorization_code",
+    }));
+    if (typeof refreshToken !== "string" || !refreshToken) return reply("Spotify token unavailable", 502);
+    const profile = await fetch("https://api.spotify.com/v1/me", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      redirect: "error",
+    });
+    if (!profile.ok) return reply("Spotify profile unavailable", 502);
+    const user = await profile.json();
+    if (user?.id !== SPOTIFY_USER_ID) return reply("Invalid user. Log in as site owner.", 400);
+    return reply(refreshToken, 200);
+  } catch {
+    return reply("Spotify authorization unavailable", 502);
+  }
 }

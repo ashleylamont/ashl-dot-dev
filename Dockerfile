@@ -12,7 +12,7 @@ RUN bun install --frozen-lockfile
 COPY . .
 
 # Build the Astro app
-RUN bun run build
+RUN bun test tests/spotify.test.js && bun run build
 
 # Stage 2: Run the built server bundle using Bun
 FROM oven/bun:1.4.3 AS runner

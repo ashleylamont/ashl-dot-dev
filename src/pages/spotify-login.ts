@@ -3,9 +3,16 @@ import type {APIContext} from "astro";
 import * as querystring from "node:querystring";
 import { SPOTIFY_CLIENT_ID } from "astro:env/server";
 
+import { spotifyRedirectUri } from "../scripts/apis/spotifyToken.ts";
+
 export const prerender = false;
 
 export async function GET({request}: APIContext) {
+  const redirectUri = spotifyRedirectUri();
+  const canonicalLogin = new URL("/spotify-login", redirectUri);
+  if (new URL(request.url).hostname !== canonicalLogin.hostname) {
+    return Response.redirect(canonicalLogin, 302);
+  }
   const state = randomBytes(16).toString("hex");
   const scope = "user-top-read user-read-private user-read-email";
 
@@ -16,7 +23,7 @@ export async function GET({request}: APIContext) {
         response_type: "code",
         client_id: SPOTIFY_CLIENT_ID,
         scope: scope,
-        redirect_uri: `${new URL(request.url).origin}/spotify-callback`,
+        redirect_uri: redirectUri,
         state: state
       })}`,
       "Cache-Control": "private, no-store",

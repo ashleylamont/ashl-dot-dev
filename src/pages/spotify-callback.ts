@@ -1,6 +1,6 @@
 import type { APIContext } from "astro";
 import { SPOTIFY_USER_ID } from "astro:env/server";
-import { requestSpotifyToken } from "../scripts/apis/spotifyToken.ts";
+import { requestSpotifyToken, spotifyRedirectUri } from "../scripts/apis/spotifyToken.ts";
 
 export const prerender = false;
 
@@ -30,7 +30,7 @@ export async function GET({ cookies, request }: APIContext) {
   try {
     const { accessToken, refreshToken } = await requestSpotifyToken(new URLSearchParams({
       code,
-      redirect_uri: `${url.origin}/spotify-callback`,
+      redirect_uri: spotifyRedirectUri(),
       grant_type: "authorization_code",
     }));
     if (typeof refreshToken !== "string" || !refreshToken) return reply("Spotify token unavailable", 502);

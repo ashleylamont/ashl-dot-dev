@@ -6,6 +6,7 @@ mock.module("astro:env/server", () => ({
   SPOTIFY_CLIENT_SECRET: "fixture-secret",
   SPOTIFY_REFRESH_TOKEN: "fixture-refresh",
   SPOTIFY_USER_ID: owner,
+  TARGET_URL: "https://site.example",
 }));
 const { GET: login } = await import("../src/pages/spotify-login.ts");
 const { GET: callback } = await import("../src/pages/spotify-callback.ts");
@@ -20,10 +21,10 @@ function callbackContext(query, state = "fixture-state") {
   };
 }
 const validQuery = "state=fixture-state&code=fixture-code";
-const validTokens = { access_token: "fixture-access", refresh_token: "fixture-new-refresh" };
+const validTokens = { access_token: "fixture-access", refresh_token: "fixture-new-refresh", expires_in: 3600 };
 
 test("login binds the redirect to a short-lived cookie that survives the Spotify navigation", async () => {
-  const response = await login({ request: new Request("https://site.example/spotify-login") });
+  const response = await login({ request: new Request("http://site.example/spotify-login") });
   const location = new URL(response.headers.get("location"));
   const cookie = response.headers.get("set-cookie");
   expect(location.origin).toBe("https://accounts.spotify.com");
@@ -46,7 +47,9 @@ test("owner bootstrap keeps the code in the POST body and returns an uncached to
   const request = new Request(endpoint, options);
   expect(request.method).toBe("POST");
   expect(request.headers.get("content-type")).toContain("application/x-www-form-urlencoded");
-  expect((await request.formData()).get("code")).toBe("fixture-code");
+  const form = await request.formData();
+  expect(form.get("code")).toBe("fixture-code");
+  expect(form.get("redirect_uri")).toBe("https://site.example/spotify-callback");
   expect(profile).toBe("https://api.spotify.com/v1/me");
   expect(profileOptions.headers.Authorization).toBe("Bearer fixture-access");
   expect(context.cookies.delete).toHaveBeenCalledWith("spotify_auth_state", { path: "/" });
@@ -95,5 +98,34 @@ test("widgets share one refresh request and safely fall back on upstream errors"
   calls.mockResolvedValueOnce(new Response("fixture-private", { status: 401 }));
   calls.mockRejectedValueOnce(new Error("fixture-private"));
   for (let i = 0; i < 2; ++i) expect((await api.get())[0].name).toContain("failed to fetch");
+  expect(warn.mock.calls.flat().join(" ")).not.toContain("fixture");
+});
+
+test("refreshes access token after expiry and retries transient failures", async () => {
+  const time = spyOn(Date, "now").mockReturnValue(1000);
+  const calls = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json(validTokens))
+    .mockResolvedValueOnce(new Response("", {status: 503}))
+    .mockResolvedValueOnce(Response.json({...validTokens, access_token: "fixture-next"}));
+  const coordinator = new ApiCoordinator();
+  expect(await coordinator.getSpotifyToken()).toBe("fixture-access");
+  expect(await coordinator.getSpotifyToken()).toBe("fixture-access");
+  expect(calls).toHaveBeenCalledTimes(1);
+  time.mockReturnValue(3601000);
+  await expect(coordinator.getSpotifyToken()).rejects.toThrow("503");
+  expect(await coordinator.getSpotifyToken()).toBe("fixture-next");
+  expect(calls).toHaveBeenCalledTimes(3);
+});
+
+test("invalid_grant requires reauthorization without retrying or logging upstream content", async () => {
+  const calls = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    Response.json({error: "invalid_grant", error_description: "fixture-private"}, {status: 400}));
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const coordinator = new ApiCoordinator();
+  for (let i = 0; i < 2; i++) {
+    await expect(coordinator.getSpotifyToken()).rejects.toThrow("Spotify reauthorization required");
+  }
+  expect(calls).toHaveBeenCalledTimes(1);
+  expect(warn.mock.calls.flat().join(" ")).toContain("invalid_grant");
   expect(warn.mock.calls.flat().join(" ")).not.toContain("fixture");
 });

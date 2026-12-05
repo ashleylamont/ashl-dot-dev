@@ -1,7 +1,7 @@
 ---
 import Main from "../layouts/main.astro";
 import { getCollection } from "astro:content";
-import ApiCoordinator from "../scripts/apis/apiCoordinator";
+import { apiCoordinator } from "../scripts/apis/apiCoordinator";
 import {
   SpotifyMediumTermApi,
   SpotifyShortTermApi,
@@ -11,7 +11,6 @@ import { SteamMostPlayedGamesApi } from "../scripts/apis/steamMostPlayedGamesApi
 
 export const prerender = false;
 
-const apiCoordinator = new ApiCoordinator();
 const spotifyShortTermApi = new SpotifyShortTermApi(apiCoordinator);
 const spotifyMediumTermApi = new SpotifyMediumTermApi(apiCoordinator);
 const steamRecentGamesApi = new SteamRecentGamesApi(apiCoordinator);

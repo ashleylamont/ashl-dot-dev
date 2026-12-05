@@ -10,7 +10,7 @@ export const prerender = false;
 export async function GET({request}: APIContext) {
   const redirectUri = spotifyRedirectUri();
   const canonicalLogin = new URL("/spotify-login", redirectUri);
-  if (new URL(request.url).hostname !== canonicalLogin.hostname) {
+  if (request.headers.get("host") === `www.${canonicalLogin.hostname}`) {
     return Response.redirect(canonicalLogin, 302);
   }
   const state = randomBytes(16).toString("hex");

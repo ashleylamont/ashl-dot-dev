@@ -24,7 +24,7 @@ const validQuery = "state=fixture-state&code=fixture-code";
 const validTokens = { access_token: "fixture-access", refresh_token: "fixture-new-refresh", expires_in: 3600 };
 
 test("login binds the redirect to a short-lived cookie that survives the Spotify navigation", async () => {
-  const response = await login({ request: new Request("http://site.example/spotify-login") });
+  const response = await login({ request: new Request("http://ashl-dot-dev.as-app.svc.cluster.local:4321/spotify-login") });
   const location = new URL(response.headers.get("location"));
   const cookie = response.headers.get("set-cookie");
   expect(location.origin).toBe("https://accounts.spotify.com");
@@ -128,4 +128,13 @@ test("invalid_grant requires reauthorization without retrying or logging upstrea
   expect(calls).toHaveBeenCalledTimes(1);
   expect(warn.mock.calls.flat().join(" ")).toContain("invalid_grant");
   expect(warn.mock.calls.flat().join(" ")).not.toContain("fixture");
+});
+
+test("public www alias redirects to canonical login before setting a state cookie", async () => {
+  const response = await login({ request: new Request("http://internal:4321/spotify-login", {
+    headers: { host: "www.site.example" },
+  }) });
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toBe("https://site.example/spotify-login");
+  expect(response.headers.get("set-cookie")).toBeNull();
 });
